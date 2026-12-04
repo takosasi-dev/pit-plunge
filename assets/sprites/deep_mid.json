@@ -1,0 +1,24 @@
+{
+ "version": 1,
+ "name": "deep_mid",
+ "scale": 0.5,
+ "animations": {
+  "still": {
+   "fps": 24.0,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 1120,
+     "h": 1440,
+     "pivot": [
+      0,
+      1440
+     ],
+     "marks": []
+    }
+   ]
+  }
+ }
+}
