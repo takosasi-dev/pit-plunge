@@ -21,7 +21,22 @@ const PALETTE := {
 	"lamp": "#FFC66B",
 	"shaft_bg": "#12101A",
 	"band": "#1B1826",
+	"blob": "#7FC8A9",
+	"eye_white": "#F6F1E7",
+	"urchin": "#C04A6A",
+	"spike": "#F2B8C6",
 }
+
+
+# 画面だけの色(壁・字)
+const C_WALL := Color("#564C72")  # 奥の背景の岩(rock 系)より明るくして、立てる所を分ける
+const C_WALL_TOP := Color("#9A8CC4")
+const C_LINE := Color("#1A1420")
+const C_TEXT := Color("#F6F1E7")
+const C_DIM := Color("#8A8299")
+const C_HP := Color("#FF4B5C")
+const C_DIVE := Color("#F4D23C")
+const C_POPUP := Color("#F4D23C")
 
 
 static func color(key: String) -> Color:

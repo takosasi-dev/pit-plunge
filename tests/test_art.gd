@@ -1,4 +1,4 @@
-# 絵の通り道のテスト: ロボのシートが共通 §5.3 の形で読め、動き・コマの数・印・足元の点が合う。色の表が palette.py と同じ。
+# 絵の通り道のテスト: ロボと敵(blob・urchin)のシートが共通 §5.3 の形で読め、動き・コマの数・印・足元の点が合う。色の表が palette.py と同じ。
 # 奥の背景: 層の絵が読め、1 枚が穴の幅で 1 画面ぶんの高さになり、ずらし方が 0 以上 1 周未満に収まる。
 # 写し元: knock-chain の tests/test_art.gd(コミット 242bcba)。調べる物をこのゲームのロボと奥の背景にした。
 extends "res://tests/suite.gd"
@@ -16,10 +16,13 @@ func test_robot_sheet_loads() -> bool:
 	if s.is_empty():
 		return true
 	var f: SpriteFrames = s["frames"]
-	for anim: String in ["roll", "jump", "stomp"]:
+	for anim: String in ["roll", "jump", "stomp", "idle", "dive", "hurt"]:  # FR-20 のロボの動き
 		ok(f.has_animation(anim), "動き %s が無い" % anim)
 		ok(f.get_frame_count(anim) >= 2, "動き %s のコマが少ない" % anim)
 	eq(f.get_animation_loop("roll"), true, "転がるは繰り返す")
+	eq(f.get_animation_loop("idle"), true, "待機は繰り返す")
+	eq(f.get_animation_loop("dive"), true, "急降下は繰り返す")
+	eq(f.get_animation_loop("hurt"), false, "被弾は繰り返さない")
 	eq(f.get_animation_loop("jump"), false, "跳ぶは繰り返さない")
 	eq(f.get_animation_loop("stomp"), false, "踏むは繰り返さない")
 	eq(float(s["scale"]), 0.5, "2 倍で描いて半分で出す(共通 §5.2)")
@@ -27,11 +30,24 @@ func test_robot_sheet_loads() -> bool:
 
 
 func test_sheet_counts_match_json() -> bool:
-	for thing: String in ["robot", "deep_far", "deep_mid"]:
+	for thing: String in ["robot", "deep_far", "deep_mid", "blob", "urchin"]:
 		var doc: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/sprites/%s.json" % thing))
 		var s := Sprites.load_sheet(thing)
 		for anim: String in doc["animations"]:
 			eq(s["frames"].get_frame_count(anim), doc["animations"][anim]["frames"].size(), "%s/%s のコマの数" % [thing, anim])
+	return true
+
+
+func test_enemy_sheets() -> bool:
+	const Main := preload("res://ui/main.gd")
+	for kind: String in Main.ENEMY_ANIM:
+		var s := Sprites.load_sheet(kind)
+		ok(not s.is_empty(), "%s のシートを読めない" % kind)
+		if s.is_empty():
+			continue
+		var anim: String = Main.ENEMY_ANIM[kind]
+		ok(s["frames"].has_animation(anim) and s["frames"].get_animation_loop(anim), "%s の %s は繰り返す" % [kind, anim])
+		eq(float(s["scale"]), 0.5, "%s は 2 倍で描いて半分で出す" % kind)
 	return true
 
 

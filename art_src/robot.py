@@ -1,4 +1,4 @@
-# 自分(丸いロボ)の形と動き(転がる・跳ぶ・踏む)。render.py が build(kit) を呼ぶ。右(+X)を向く。左向きは Godot の flip_h。
+# 自分(丸いロボ)の形と動き(転がる・跳ぶ・踏む・待機・急降下・被弾。後の 3 つは Phase 1 で足した)。render.py が build(kit) を呼ぶ。右(+X)を向く。左向きは Godot の flip_h。
 # 骨は使わず、親の空の物の大きさ(つぶれ・伸び)と、横の車輪・アンテナ・目の回りと大きさにキーを打つ(仕様書 §4 の 4)。
 # 足元(地面に触れる点)を親の原点にして、つぶれても足元が動かないようにする。直径 0.9 m(画面で 36 px)。
 from palette import PALETTE as P
@@ -47,6 +47,31 @@ def build(kit):
         kit.key(ant, f, rot=(0, a, 0))
         kit.key(eye, f, scale=e)
     kit.key(hub, 51, rot=(0, 0, 0))
+    # 待機(71〜94): ゆっくり息をする・アンテナが揺れる・1 回まばたき
+    for f, sq, a in ((71, one, 0), (77, (1.03, 1, 0.97), 6), (83, one, 0), (89, (1.03, 1, 0.97), -6), (95, one, 0)):
+        kit.key(root, f, rot=(0, 0, 0), scale=sq)
+        kit.key(ant, f, rot=(0, a, 0))
+    for f, e in ((71, one), (84, one), (86, (1, 1, 0.15)), (88, one), (95, one)):
+        kit.key(eye, f, scale=e)
+    kit.key(hub, 71, rot=(0, 0, 0))
+    kit.key(hub, 95, rot=(0, 0, 0))
+    # 急降下(101〜108): 縦に伸びて目を細め、アンテナが風であおられ、車輪が速く回る
+    for f, sq, a in ((101, (0.78, 1, 1.28), -25), (103, (0.76, 1, 1.3), -14), (105, (0.74, 1, 1.33), -28),
+                     (107, (0.76, 1, 1.3), -14), (109, (0.78, 1, 1.28), -25)):
+        kit.key(root, f, rot=(0, 0, 0), scale=sq)
+        kit.key(ant, f, rot=(0, a, 0))
+    kit.key(eye, 101, scale=(1, 1, 0.45))
+    kit.key(eye, 109, scale=(1, 1, 0.45))
+    kit.key(hub, 101, rot=(0, 0, 0))
+    kit.key(hub, 109, rot=(0, 360, 0))
+    # 被弾(115〜127): 横につぶれて後ろへ傾き、目をぎゅっとつぶる → 戻る
+    for f, sq, tilt, a, e in ((115, (1.25, 1, 0.75), -18, 30, (1, 1, 0.2)), (119, (0.9, 1, 1.1), -12, -20, (1, 1, 0.2)),
+                              (123, (1.04, 1, 0.96), -4, 8, one), (127, one, 0, 0, one)):
+        kit.key(root, f, rot=(0, tilt, 0), scale=sq)
+        kit.key(ant, f, rot=(0, a, 0))
+        kit.key(eye, f, scale=e)
+    kit.key(hub, 115, rot=(0, 0, 0))
+    kit.key(hub, 127, rot=(0, 0, 0))
     kit.linear(hub)
 
     return {
@@ -57,5 +82,8 @@ def build(kit):
             "roll": {"start": 1, "end": 24, "step": 2, "loop": True},
             "jump": {"start": 31, "end": 47, "step": 2, "loop": False, "marks": {"launch": 35}},
             "stomp": {"start": 51, "end": 65, "step": 2, "loop": False, "marks": {"stomp": 53}},
+            "idle": {"start": 71, "end": 94, "step": 2, "loop": True},
+            "dive": {"start": 101, "end": 108, "step": 2, "loop": True},
+            "hurt": {"start": 115, "end": 127, "step": 2, "loop": False},
         },
     }

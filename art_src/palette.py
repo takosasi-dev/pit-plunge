@@ -19,4 +19,8 @@ PALETTE = {
     "lamp": "#FFC66B",
     "shaft_bg": "#12101A",  # 画面: 穴の中の地
     "band": "#1B1826",  # 画面: 左右の帯
+    "blob": "#7FC8A9",  # 柔らかい敵(Phase 1)
+    "eye_white": "#F6F1E7",
+    "urchin": "#C04A6A",  # とげの敵の体(Phase 1)
+    "spike": "#F2B8C6",  # とげ
 }
