@@ -57,12 +57,12 @@ static func count(counts: Dictionary, e: Dictionary) -> void:
 		counts["best_bank"] = maxi(int(counts.get("best_bank", 0)), int(e["count"]))
 
 
-## 記録の expect に足りない物の理由(空なら記録どおり)。"end" は最後の状態(省くと cleared)、ほかは最低の回数。
+## 記録の expect に足りない物の理由(空なら記録どおり)。"end" は最後の状態(省くと rest = 区域を抜けて休み部屋)、ほかは最低の回数。
 static func unmet(rec: Dictionary, counts: Dictionary, end_state: String) -> Array:
 	var want: Dictionary = rec.get("expect", {})
 	var out: Array = []
-	if end_state != str(want.get("end", "cleared")):
-		out.append("終わりの状態 %s(%s のはず)" % [end_state, want.get("end", "cleared")])
+	if end_state != str(want.get("end", "rest")):
+		out.append("終わりの状態 %s(%s のはず)" % [end_state, want.get("end", "rest")])
 	for k: String in want:
 		if k != "end" and int(counts.get(k, 0)) < int(want[k]):
 			out.append("%s が %d 回(%d 回以上のはず)" % [k, int(counts.get(k, 0)), int(want[k])])

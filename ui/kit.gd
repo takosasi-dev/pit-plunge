@@ -1,5 +1,5 @@
 # 画面の色の表。art_src/palette.py の PALETTE と同じ値を持つ(共通 §5.2。tests/test_art.gd が食い違いを見る)。
-# 写し元: knock-chain の ui/kit.gd(コミット 242bcba)。色はこのゲームの物。
+# 字体と画面の見た目(theme・字・ボタン)もここ。写し元: knock-chain の ui/kit.gd(コミット 242bcba、字体と見た目は e399a71)。色はこのゲームの物。
 extends RefCounted
 
 const PALETTE := {
@@ -51,5 +51,82 @@ const C_SHOT := Color("#FF9A3C")
 const C_GEM := Color("#7FF5FF")
 
 
+# 画面(タイトル・休み部屋・結果・設定・一時停止)
+const C_BG := Color("#14121C")
+const C_SHADE := Color(0.06, 0.05, 0.09, 0.8)  # 一時停止で潜りの上に重ねる
+const C_PANEL := Color("#2A2638")
+const C_PANEL_FOCUS := Color("#3E3854")
+const C_FOCUS := Color("#F4D23C")
+const C_NEW := Color("#7FF5FF")
+
+# 字体: Noto Sans JP を画面の字だけに絞った物(tools/subset_font.py)。太さは可変字体の wght で変える
+const FONT_PATH := "res://assets/fonts/NotoSansJP-Subset.ttf"
+static var _fonts := {}
+static var _theme: Theme
+
+
 static func color(key: String) -> Color:
 	return Color(PALETTE[key])
+
+
+static func font(weight: int = 500) -> Font:
+	if not _fonts.has(weight):
+		var fv := FontVariation.new()
+		fv.base_font = load(FONT_PATH)
+		fv.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
+		_fonts[weight] = fv
+	return _fonts[weight]
+
+
+static func _box(bg: Color, border: Color, width: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(width)
+	s.set_corner_radius_all(10)
+	s.content_margin_left = 24
+	s.content_margin_right = 24
+	s.content_margin_top = 8
+	s.content_margin_bottom = 8
+	return s
+
+
+## 画面の Control に掛ける見た目(字体・ボタンの 4 つの状態)。選んでいるボタンは黄色の枠(キーボードとゲームパッドで今どこかが分かる)。
+static func theme() -> Theme:
+	if _theme == null:
+		_theme = Theme.new()
+		_theme.default_font = font(500)
+		_theme.default_font_size = 28
+		_theme.set_stylebox("normal", "Button", _box(C_PANEL, C_PANEL, 0))
+		_theme.set_stylebox("hover", "Button", _box(C_PANEL_FOCUS, C_FOCUS, 4))
+		_theme.set_stylebox("focus", "Button", _box(Color(0, 0, 0, 0), C_FOCUS, 4))
+		_theme.set_stylebox("pressed", "Button", _box(C_FOCUS, C_FOCUS, 4))
+		_theme.set_stylebox("disabled", "Button", _box(C_PANEL, C_PANEL, 0))
+		_theme.set_color("font_color", "Button", C_TEXT)
+		_theme.set_color("font_hover_color", "Button", C_FOCUS)
+		_theme.set_color("font_focus_color", "Button", C_FOCUS)
+		_theme.set_color("font_pressed_color", "Button", C_LINE)
+		_theme.set_color("font_disabled_color", "Button", C_DIM)
+		_theme.set_color("font_color", "Label", C_TEXT)
+	return _theme
+
+
+static func label(text: String, size: int, col: Color = C_TEXT, weight: int = 500) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font", font(weight))
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+
+## ボタン。node_name は --smoke とテストが目印にする名前。
+static func button(node_name: String, text: String, size: int = 30, min_w: float = 460.0) -> Button:
+	var b := Button.new()
+	b.name = node_name
+	b.text = text
+	b.focus_mode = Control.FOCUS_ALL
+	b.custom_minimum_size = Vector2(min_w, 0)
+	b.add_theme_font_size_override("font_size", size)
+	return b

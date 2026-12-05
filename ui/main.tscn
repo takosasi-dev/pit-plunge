@@ -1,7 +1,7 @@
 [gd_scene load_steps=2 format=3]
-; 写し元: knock-chain の ui/main.tscn(コミット 242bcba)。Phase 0 の画面(ui/main.gd)を載せるだけのシーン。
+; 写し元: knock-chain の ui/main.tscn(コミット 242bcba)。画面の切り替え(ui/main.gd)を載せるだけのシーン。
 
 [ext_resource type="Script" path="res://ui/main.gd" id="1"]
 
-[node name="Main" type="Node2D"]
+[node name="Main" type="Node"]
 script = ExtResource("1")

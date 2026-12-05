@@ -39,7 +39,7 @@ func test_sheet_counts_match_json() -> bool:
 
 
 func test_enemy_sheets() -> bool:
-	const Main := preload("res://ui/main.gd")
+	const Main := preload("res://ui/dive_view.gd")
 	for kind: String in Main.ENEMY_ANIM:
 		var s := Sprites.load_sheet(kind)
 		ok(not s.is_empty(), "%s のシートを読めない" % kind)

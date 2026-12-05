@@ -120,6 +120,7 @@ func test_sfx_same_sound_not_doubled_in_frame() -> bool:
 
 
 func test_main_scene_script_loads() -> bool:
-	var script := load("res://ui/main.gd") as Script
-	ok(script != null and script.can_instantiate(), "ui/main.gd を読める(構文エラーが無い)")
+	for path: String in ["res://ui/main.gd", "res://ui/dive_view.gd"]:
+		var script := load(path) as Script
+		ok(script != null and script.can_instantiate(), "%s を読める(構文エラーが無い)" % path)
 	return true

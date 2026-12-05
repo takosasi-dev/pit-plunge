@@ -1,5 +1,5 @@
 # 効果音の再生。assets/sfx/*.wav(tools/gen_sfx.py が作る仮の音)を読み、プレイヤーを順繰りに使って重ねて鳴らす。
-# 同じ音を同じフレームに重ねない(共通 §4)。知らない名前・読めないファイルは音なしで続ける。
+# 同じ音を同じフレームに重ねない(共通 §4)。知らない名前・読めないファイルは音なしで続ける。音量は設定(FR-18)、0 なら鳴らさない。
 # 写し元: knock-chain の audio/sfx.gd(コミット 39fae28。その元は parry-duel の audio/sfx.gd、コミット df8197f)。音の名前をこのゲームの物にした。
 extends Node
 
@@ -9,6 +9,7 @@ const NAMES: Array = ["jump", "land", "stomp", "dive", "smash", "hurt", "bank", 
 var dir := "res://assets/sfx/"
 var played := 0  # 再生を始めた回数(テストが読む)
 var last_pitch := 1.0
+var volume := 1.0  # 設定の効果音の音量(0〜1)
 
 var _streams := {}
 var _voices: Array[AudioStreamPlayer] = []
@@ -26,9 +27,16 @@ func _ready() -> void:
 				_streams[sound_name] = stream
 	for i in B.SFX_VOICES:
 		var voice := AudioStreamPlayer.new()
-		voice.volume_db = B.SFX_VOLUME_DB
 		add_child(voice)
 		_voices.append(voice)
+	set_volume(volume)
+
+
+## 音量(0〜1)。写し元: knock-chain の audio/sfx.gd(コミット ecb5ef4)。
+func set_volume(v: float) -> void:
+	volume = clampf(v, 0.0, 1.0)
+	for voice: AudioStreamPlayer in _voices:
+		voice.volume_db = B.SFX_VOLUME_DB + linear_to_db(maxf(volume, 0.0001))
 
 
 ## 鳴らしたら真。同じフレームにもう鳴らした音は鳴らさない。
@@ -37,7 +45,7 @@ func play(sound_name: String, semitones: int = 0) -> bool:
 	if f != _frame:
 		_frame = f
 		_this_frame.clear()
-	if _this_frame.has(sound_name) or not _streams.has(sound_name):
+	if _this_frame.has(sound_name) or not _streams.has(sound_name) or volume <= 0.0:
 		return false
 	_this_frame[sound_name] = true
 	var voice := _voices[_next]

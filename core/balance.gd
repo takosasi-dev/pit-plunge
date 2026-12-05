@@ -79,7 +79,7 @@ const CAMERA_MIN_TOP := 72.0  # §9.9 に無い
 const CAMERA_FOLLOW := 10.0  # なめらかに追う速さ(1/秒。§9.9 に無い)。踏んだ瞬間に先読みが数百 px 変わるため
 
 # --- 画面の演出(§9.9 に無い。共通 §4。ui だけが使う。時間は ms)
-const SHAKE_LEVELS := {"0": 0.0, "half": 0.5, "full": 1.0}  # 設定の画面は Phase 3。今は起動引数 --shake=0|half|full
+const SHAKE_LEVELS := {"0": 0.0, "half": 0.5, "full": 1.0}  # 設定の画面で選ぶ(なし・半分・普通)
 const SHAKE_DIVE_KILL := 6.0
 const SHAKE_HURT := 8.0
 const SHAKE_BANK := 10.0  # 連鎖の確定(大きく出すのはここ 1 か所。FR-5)
@@ -92,7 +92,7 @@ const POPUP_MS := 1400  # 連鎖の確定の大きな表示
 const BANK_BIG_MIN := 2  # この連鎖から大きく出す(1 連鎖の着地では出さない)
 const RESTART_HOLD_MS := 500  # やり直しの長押し(§9.1)
 const DOWN_WAIT_MS := 1200  # 体力 0 から区域の頭へ戻るまで(D-7)
-const CLEAR_WAIT_MS := 2500  # 3 区画を抜けてから頭へ戻るまで(Phase 1 だけ。休み部屋は Phase 3)
+const REST_WAIT_MS := 700  # 区域を抜けてから休み部屋の画面を出すまで(抜けた所を少し見せる)
 const SFX_VOLUME_DB := -6.0
 const SFX_VOICES := 8
 const COMBO_PITCH_MAX := 12  # 連鎖で音程を上げる上限(半音。FR-5)
@@ -103,3 +103,10 @@ const SMOKE_TIMEOUT_SECONDS := 60.0  # --smoke の打ち切り
 const DEEP_PARALLAX := [0.3, 0.6]
 # 不透明度は Phase 0 の 0.55 / 0.85 から下げた(壁と敵を重ねた合成の画像 docs/phase1-screens.png で、梁が足場に見え、壁が岩に紛れたため)
 const DEEP_ALPHA := [0.35, 0.5]
+
+# --- 保存と画面(Phase 3。§9.9 に無い)
+const DAILY_KEEP_DAYS := 60  # 今日の潜りの記録を残す日の数(§9.8 の直近 60 日)
+const DEFAULT_SFX := 0.8  # 効果音の音量の初め(0〜1)
+const SFX_STEP := 0.1  # 設定の画面で 1 回に変える音量
+const MENU_GUARD_MS := 400  # 休み部屋・結果の画面は、出てからこの間の決定を受けない(踏むボタンの連打で飛ばない)
+const SMOKE_MENU_FRAMES := 3  # --smoke で、画面が出てから入力を送るまでのフレーム

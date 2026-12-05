@@ -1,6 +1,8 @@
 {
  "version": 1,
  "areas": [
-  {"area": 1, "count": 9, "open": [4, 9], "pool": ["a1_bats", "a1_shells", "a1_jelly", "a1_turret", "a1_break", "a1_spikes"]}
+  {"area": 1, "count": 12, "open": [4, 9], "pool": ["a1_bats", "a1_shells", "a1_jelly", "a1_turret", "a1_break", "a1_spikes",
+   "a1_zigzag", "a1_bat_ladder", "a1_funnel", "a1_break_twin", "a1_platforms", "a1_shell_pit",
+   "a1_jelly_lift", "a1_turret_gap", "a1_urchin_field", "a1_mixed", "a1_spike_shelf", "a1_drop"]}
  ]
 }

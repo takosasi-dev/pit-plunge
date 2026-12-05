@@ -7,6 +7,8 @@ const World := preload("res://core/world.gd")
 const Kinds := preload("res://core/enemy_kinds.gd")
 const T := preload("res://tests/test_robot.gd")
 const P := preload("res://tests/test_stomp.gd")
+const Stomp := preload("res://core/stomp.gd")
+const Combo := preload("res://core/combo.gd")
 
 const IDLE := {"move": 0, "down": false, "jump": false, "stomp": false}
 
@@ -279,4 +281,35 @@ func test_gems_drop_pick_and_multiply() -> bool:
 	if p2.size() == 1:
 		ok(not p2[0]["pending"], "連鎖が無いので保留でない")
 	eq(w2.gems_total, int(B.GEM_VALUE["urchin"]), "そのまま合計に入る")
+	return true
+
+
+## Phase 2 の担当の質問への決定(phase3 の指示): どれも今のまま。変えたら落ちるように固定する。
+func test_decided_shot_hurts_while_diving() -> bool:
+	# 急降下中の弾は痛いまま(とげの床と同じ。急降下は弾を消さない)
+	var w := T.world_with([])
+	w.robot.pos = Vector2(260, 300)
+	w.robot.on_ground = false
+	w.robot.diving = true
+	var s := Kinds.Shot.new()
+	s.pos = w.robot.pos - Vector2(0, B.ROBOT_H / 2)
+	var res := Stomp.resolve(w.robot, [], w.combo, false, [s], w.tiles)
+	eq(P.types(res["events"]), ["hurt"], "急降下中でも弾は痛い")
+	ok(not s.alive, "当たった弾は消える")
+	return true
+
+
+func test_decided_gem_multiplier_is_combo_count() -> bool:
+	# 宝石の倍率は連鎖数のまま: 連鎖 3 の途中で 2 拾って着地 → 6
+	var c := Combo.new()
+	c.add(3)
+	ok(c.add_gem(2), "連鎖の途中は保留")
+	eq(c.bank()["gems"], 6, "保留 2 × 連鎖 3")
+	return true
+
+
+func test_decided_spike_chunk_keeps_bat() -> bool:
+	# 区画 3 のとげの蓋の上の bat はそのまま(急降下 0 で入っても区画の中で溜められる)
+	var doc: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/chunks/1/a1_spike.json"))
+	ok(doc["enemies"].any(func(e: Dictionary) -> bool: return e["kind"] == "bat"), "a1_spike に bat がある")
 	return true

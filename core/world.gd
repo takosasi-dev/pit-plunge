@@ -1,6 +1,7 @@
 # 1 回の潜りの全状態と step()(§9.2): 穴のマス目・ロボ・敵・弾・宝石・連鎖・ヒットストップ。core は ui を知らない(RefCounted だけ)。
 # 踏む・被弾の判定は stomp.gd、動きは robot.gd・enemy_kinds.gd。同じ種・同じ入力の列なら snapshot は毎回同じ(INV-1)。
-# 区域の区画を種で並べ(shaft.gd)、最後の区画を抜けたら area_clear で止まる(休み部屋は Phase 3)。体力 0 で止まり、ui が restart_area() を呼ぶ(D-7)。
+# 区域の区画を種で並べ(shaft.gd)、最後の区画を抜けたら area_clear で休み部屋(rest。体力が全快)。ui が next_area() で次の区域か底(bottom)へ。
+# 体力 0 で止まり(down)、ui が restart_area() を呼ぶ(D-7)。mode は normal(いつもの潜り)か daily(今日の潜り。種は ui が day_index で作る)。
 extends RefCounted
 
 const B := preload("res://core/balance.gd")
@@ -16,7 +17,7 @@ const ChunkStore := preload("res://core/chunk_store.gd")
 const BUTTONS := ["jump", "stomp", "down"]
 
 var seed_value := 0
-var mode := "normal"  # いつもの潜り。今日の潜り(daily)は Phase 3
+var mode := "normal"  # normal(いつもの潜り)・daily(今日の潜り)
 var area := 1
 var rng: Rng  # 区画を候補から選ぶのに使う(組み立ての時だけ。敵の動きには使わない)
 var errors: Array = []
@@ -31,7 +32,9 @@ var gems: Array = []  # 宙に止まった宝石 {id, pos: Vector2, value, ready
 var combo := Combo.new()
 var gems_total := 0
 var max_combo := 0
-var kills := 0  # 倒した数(Phase 3 の結果の画面が使う)
+var kills := 0  # 倒した数(結果の画面)
+var depth_base := 0.0  # 前の区域までの深さ(px。区域ごとに穴の座標は 0 から)
+var ordered := false  # 記録が区画を名指しした潜り(区域 1 だけ。次の区域へ進まず底になる)
 var _gem_id := 0
 var _layout: Dictionary = {}
 var _state := "playing"
@@ -45,18 +48,40 @@ func _init(seed_in: int, mode_in: String = "normal", order: Array = []) -> void:
 	seed_value = seed_in
 	mode = mode_in
 	rng = Rng.new(seed_in)
-	if order.is_empty():
-		var loaded := ChunkStore.load_area(area)
-		errors.append_array(loaded["errors"])
-		_layout = Shaft.build(ChunkStore.area_def(area), loaded["chunks"], rng)
-	else:
+	ordered = not order.is_empty()
+	if ordered:
 		_layout = Shaft.assemble(order)
+		errors.append_array(_layout["errors"])
+		names = _layout["names"]
+		restart_area()
+	else:
+		_build_area()
+
+
+## data から区域 area を種で組んで頭から始める。組めなければ error(§10。ui がタイトルに理由を出す)。
+func _build_area() -> void:
+	var loaded := ChunkStore.load_area(area)
+	errors.append_array(loaded["errors"])
+	_layout = Shaft.build(ChunkStore.area_def(area), loaded["chunks"], rng)
 	errors.append_array(_layout["errors"])
 	names = _layout["names"]
 	if _layout["rows"].is_empty():
 		_state = "error"
 		return
 	restart_area()
+
+
+## 休み部屋から先へ(FR-11・FR-12): data に次の区域があればそこを組んで頭から、無ければ底(bottom)。
+func next_area() -> void:
+	if _state != "rest":
+		return
+	if ordered or ChunkStore.area_def(area + 1).is_empty():
+		_state = "bottom"
+		_events.append({"type": "bottom"})
+		return
+	depth_base += tiles.height
+	area += 1
+	_build_area()
 
 
 ## 区域の頭からやり直す(D-7: 体力は全快。割れた床・敵・宝石も元に戻る。やり直しの長押しもここ)。
@@ -134,8 +159,9 @@ func step(input: Dictionary) -> void:
 	if robot.hp <= 0:
 		_state = "down"
 	elif robot.pos.y - B.ROBOT_H > tiles.height:
-		_bank()  # 区域の終わりは着地と同じに数える(Phase 3 で休み部屋の床になる)
-		_state = "cleared"
+		_bank()  # 区域の終わりは着地と同じに数える(休み部屋に降りる)
+		robot.hp = B.PLAYER_HP  # 区域を抜けると体力が全快(D-7・FR-11)
+		_state = "rest"
 		_events.append({"type": "area_clear", "area": area})
 
 
@@ -176,7 +202,7 @@ static func _xy(v: Vector2) -> Array:
 
 
 ## 描くための状態(§9.3)。位置と速さは [x, y] の数。§9.3 に足した欄: robot.facing・on_ground、enemies_near の dir・gentle・flipped・warn、
-## shots_near・gems_near・max_combo・kills・state。tiles_changed は区域の頭から割れたマスの全部。
+## shots_near・gems_near・max_combo・kills・state・mode・seed。tiles_changed は区域の頭から割れたマスの全部。
 func snapshot() -> Dictionary:
 	var near: Array = []
 	var shots_near: Array = []
@@ -209,7 +235,9 @@ func snapshot() -> Dictionary:
 		"shots_near": shots_near,
 		"gems_near": gems_near,
 		"tiles_changed": tiles.changed.duplicate() if tiles != null else [],
-		"depth_px": robot.pos.y if robot != null else 0.0,
+		"depth_px": depth_base + (robot.pos.y if robot != null else 0.0),
 		"area": area,
 		"hitstop_left": hitstop_left,
+		"mode": mode,
+		"seed": seed_value,
 	}

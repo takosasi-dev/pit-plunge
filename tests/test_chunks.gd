@@ -22,6 +22,24 @@ func test_area1_chunks_valid() -> bool:
 	return true
 
 
+func test_ac9_pool_is_one_and_half_count() -> bool:
+	# AC-9: 候補の区画(pool。固定の区画は数えない)が count の 1.5 倍以上。区域 1 は count 12(§1 の中期)
+	var def := ChunkStore.area_def(1)
+	eq(int(def["count"]), 12, "区域 1 は 12 区画")
+	ok(def["pool"].size() * 2 >= int(def["count"]) * 3, "候補 %d 枚 >= count %d × 1.5" % [def["pool"].size(), int(def["count"])])
+	var names := {}
+	for n: String in def["pool"]:
+		names[n] = true
+	eq(names.size(), def["pool"].size(), "候補に同じ名前が無い")
+	# 種で選ぶので、どの候補も出ることがある(1〜200 の種で全部 1 回は出る)
+	var seen := {}
+	for s in range(1, 201):
+		for n: String in World.new(s).names:
+			seen[n] = true
+	ok(def["pool"].all(func(n: String) -> bool: return seen.has(n)), "どの候補も並ぶ")
+	return true
+
+
 func test_inv4_openings_line_up() -> bool:
 	var w := World.new(42)
 	var def := ChunkStore.area_def(1)
