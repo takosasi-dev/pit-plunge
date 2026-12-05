@@ -19,11 +19,13 @@ var _count := 0
 
 func on_event(e: Dictionary, now: int) -> void:
 	match e["type"]:
-		"stomp", "dive_kill":
+		"stomp", "dive_kill", "bounce":
 			var en: Dictionary = e["enemy"]
 			var id := int(en["id"])
 			if flash_on:
 				flashes[id] = now
+			if e["type"] == "bounce" or e.get("flip", false):  # jelly で跳ねた・shell がひっくり返った: 倒れていない
+				return
 			downs[id] = {"at": now, "kind": en["kind"], "pos": en["pos"], "how": "stomp" if e["type"] == "stomp" else "dive"}
 			if e["type"] == "dive_kill":
 				_shake(B.SHAKE_DIVE_KILL, now)

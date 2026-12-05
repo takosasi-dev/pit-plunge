@@ -37,6 +37,18 @@ const C_DIM := Color("#8A8299")
 const C_HP := Color("#FF4B5C")
 const C_DIVE := Color("#F4D23C")
 const C_POPUP := Color("#F4D23C")
+# Phase 2 の「形だけ」の絵の色(ui/shapes.gd。作り込みは Phase 5)
+const C_PLATFORM := Color("#C9A46A")  # 足場: 木の板
+const C_BREAK := Color("#7A6A58")  # 壊せる床: 壁より茶色く、ひびを入れる
+const C_SPIKE := Color("#F2B8C6")  # とげの床(urchin のとげと同じ色)
+const C_BAT := Color("#8E6BD8")
+const C_SHELL := Color("#4FA3C8")
+const C_SHELL_BELLY := Color("#E8D9A8")
+const C_JELLY := Color(1.0, 0.55, 0.75, 0.75)
+const C_TURRET := Color("#8A93A0")
+const C_WARN := Color("#FF4B5C")  # turret の予兆
+const C_SHOT := Color("#FF9A3C")
+const C_GEM := Color("#7FF5FF")
 
 
 static func color(key: String) -> Color:

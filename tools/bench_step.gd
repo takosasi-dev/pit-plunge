@@ -27,7 +27,7 @@ func _initialize() -> void:
 	var inputs := Replay.expand(rec["inputs"])
 	var times: Array = []
 	for k in loops:
-		var w := World.new(int(rec["seed"]))
+		var w := Replay.world_of(rec)
 		for inp: Dictionary in inputs:
 			var t0 := Time.get_ticks_usec()
 			w.step(inp)

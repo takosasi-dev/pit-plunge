@@ -17,7 +17,7 @@ func _try(rec: Dictionary, entry: int, ab: int, bc: int) -> Array:
 	segs[SEG_ENTRY][0] = entry
 	segs[SEG_AB][0] = ab
 	segs[SEG_BC][0] = bc
-	var w := World.new(int(rec["seed"]))
+	var w := Replay.world_of(rec)
 	var best := 0
 	var x_in := -1.0
 	var chunk_h := B.CHUNK_ROWS * B.TILE_PX

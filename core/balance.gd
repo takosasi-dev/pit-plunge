@@ -15,6 +15,9 @@ const VIEW_W := 1280.0
 const VIEW_H := 720.0
 const CHUNK_COLS := 14  # 区画 1 枚 = 14 × 18 マス(§9.5)
 const CHUNK_ROWS := 18
+const SPIKE_GAP := 3  # 壊せる床の真下この数のマスに、とげの床を置かない(§10。区画の検査)
+# 通れるかの検査(core/walk.gd)で、落ちながら横へ 1 マス寄るのに要る行の数。落ちる速さの上限 900 と左右 300 で、1 マス寄る間に約 3 マス落ちる
+const WALK_DRIFT_ROWS := 3
 const EPS := 0.001  # 当たりの箱の端を半開きにする幅(§9.9 に無い)
 
 # --- ロボの動き(§9.9)
@@ -45,9 +48,27 @@ const HITSTOP_MAX := 8
 const HITSTOP_DIVE_KILL := 3  # 急降下で倒した時(§9.9 に無い)
 
 # --- 敵(§9.9 に無い)。当たりの箱 [幅, 高さ](共通 §3: 当たりは絵から作らない)。敵の位置は箱の下の真ん中
-const ENEMY_SIZE := {"blob": [36.0, 28.0], "urchin": [34.0, 34.0]}
-const BLOB_SPEED := 40.0
+const ENEMY_SIZE := {"blob": [36.0, 28.0], "urchin": [34.0, 34.0], "bat": [32.0, 24.0], "shell": [36.0, 26.0],
+	"jelly": [40.0, 30.0], "turret": [34.0, 34.0]}
+const WALK_SPEED := {"blob": 40.0, "shell": 30.0}  # 歩く敵の速さ
+# 宙の敵の揺れ [横の振れ幅 px, 縦の振れ幅 px, 1 周の tick]。横 x・縦 2 倍の速さの 8 の字。位置は区画の検査が見る(壁に当たらない)
+const FLOAT := {"bat": [36.0, 10.0, 300], "jelly": [0.0, 8.0, 240]}
+const FLOAT_PHASE_STEP := 1.7  # 敵の番号ごとに揺れの位相をずらす(ラジアン。乱数を使わない)
+const HITSTOP_JELLY := 2  # jelly で跳ねた時(連鎖に数えないので踏むより短く)
+# turret: ロボが縦にこの距離の中に居る間だけ数え、TURRET_PERIOD tick ごとに横へ撃つ。撃つ前の TURRET_TELEGRAPH tick は予兆(光る)
+const TURRET_WAKE_PX := 480.0
+const TURRET_PERIOD := 150
+const TURRET_TELEGRAPH := 45
+const TELEGRAPH_MIN := 30  # どの攻撃も、この tick より短い予兆で撃たない(テストが見る)
+const SHOT_SPEED := 260.0
+const SHOT_SIZE := 12.0
 const NEAR_PX := 900.0  # snapshot の enemies_near に入れる、ロボからの縦の距離
+
+# --- 宝石(§9.9 に無い)。倒した敵の真ん中に出て宙に止まる。出てから GEM_PICK_DELAY tick は拾えない(踏んだ瞬間に拾わない)
+# 連鎖の途中で拾うと保留になり、着地で 保留 × 連鎖数 が入る(D-2。倍率 = 連鎖数)。連鎖が無い時に拾うとそのまま入る
+const GEM_VALUE := {"blob": 1, "bat": 1, "shell": 2, "urchin": 2, "turret": 3}
+const GEM_SIZE := 20.0
+const GEM_PICK_DELAY := 30
 
 # --- カメラ(§9.9。ui だけが使う)
 const CAMERA_TOP_RATIO := 0.3  # ロボを画面の上から 30% に置く(D-8)

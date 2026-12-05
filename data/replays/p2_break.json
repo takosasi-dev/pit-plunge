@@ -1,0 +1,8 @@
+{
+ "version": 1,
+ "note": "壊せる床の上で、歩いてきた blob を跳んで踏み、溜まった急降下で床を 2 か所割って抜ける",
+ "seed": 42,
+ "chunks": ["a1_break"],
+ "inputs": [[235, ""], [1, "J"], [104, ""], [1, "DS"], [200, ""]],
+ "expect": {"stomp": 1, "dive_start": 1, "break_floor": 2, "area_clear": 1}
+}

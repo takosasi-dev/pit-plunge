@@ -13,7 +13,7 @@ const METHODS := {
 	"SceneTree": ["create_timer", "quit"],
 	"OS": ["get_cmdline_user_args", "get_cmdline_args", "has_environment", "get_environment"],
 	"CanvasItem": ["draw_rect", "draw_texture_rect", "queue_redraw", "draw_circle", "draw_colored_polygon", "draw_line",
-		"draw_set_transform", "draw_texture", "draw_string", "draw_string_outline", "draw_multiline_string"],
+		"draw_set_transform", "draw_texture", "draw_string", "draw_string_outline", "draw_multiline_string", "draw_polyline"],
 	"DirAccess": ["get_files_at"],
 	"InputMap": ["add_action", "has_action", "action_add_event"],
 	"Input": ["is_action_pressed"],

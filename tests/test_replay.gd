@@ -10,7 +10,7 @@ const Replay := preload("res://core/replay.gd")
 ## 記録を流して {world, events, snaps}。events には起きた時のロボの区画(chunk)を足す。
 static func play(replay_name: String = "area1") -> Dictionary:
 	var rec := Replay.load_replay(replay_name)
-	var w := World.new(int(rec["seed"]))
+	var w := Replay.world_of(rec)
 	var ev: Array = []
 	var snaps: Array = []
 	for inp: Dictionary in Replay.expand(rec["inputs"]):
@@ -70,4 +70,41 @@ func test_hp_zero_stops_world() -> bool:
 		if w.state() != "playing":
 			break
 	eq(w.state(), "down", "体力 0 で止まる(D-7。ui が区域の頭へ戻す)")
+	return true
+
+
+func test_smoke_replays_meet_expect() -> bool:
+	# --smoke が流す記録が全部、記録の expect のとおりになる(新しい敵・被弾・体力 0 を含む)
+	for n: String in Replay.SMOKE:
+		var rec := Replay.load_replay(n)
+		ok(not rec.is_empty(), "%s を読める" % n)
+		var r := Replay.run(rec)
+		eq(Replay.unmet(rec, r["counts"], r["state"]), [], "%s の expect" % n)
+	return true
+
+
+## 記録を 2 回流して、全部の tick の snapshot が同じか(INV-1)。
+static func _twice_same(rec: Dictionary) -> bool:
+	var a: Array = []
+	var b: Array = []
+	for out: Array in [a, b]:
+		var w := Replay.world_of(rec)
+		for inp: Dictionary in Replay.expand(rec["inputs"]):
+			w.step(inp)
+			w.events()
+			out.append(JSON.stringify(w.snapshot()))
+	return a == b and not a.is_empty()
+
+
+func test_inv1_all_replays_and_seeded_area() -> bool:
+	# Phase 2 の物(弾・turret の数え・宙の敵の揺れ・宝石・割れた床)を含む記録も、2 回流して同じ(INV-1・AC-4)
+	for n: String in Replay.SMOKE:
+		ok(_twice_same(Replay.load_replay(n)), "%s を 2 回流して同じ snapshot" % n)
+	# 区画を指定しない種 42 の 9 区画に、area1 の入力を流しても同じ
+	var rec := Replay.load_replay("area1")
+	rec.erase("chunks")
+	var w := Replay.world_of(rec)
+	eq(w.errors, [], "種 42 で区域 1 を組み立てた")
+	eq(w.names.size(), 9, "9 区画")
+	ok(_twice_same(rec), "種 42 の 9 区画で 2 回流して同じ snapshot")
 	return true

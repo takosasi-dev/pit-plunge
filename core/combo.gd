@@ -1,5 +1,5 @@
-# 連鎖(D-2): 空中で踏んだ数。着地で宝石 × 倍率で確定(combo_bank)、被弾で確定せずに終わる(combo_lost)。
-# 宝石は Phase 2。Phase 1 では gems_pending はいつも 0 で、確定の gems も 0(倍率の式は宝石と一緒に Phase 2 で決める)。
+# 連鎖(D-2): 空中で踏んだ数。着地で 保留の宝石 × 倍率(= 連鎖数)で確定(combo_bank)、被弾で確定せずに終わる(combo_lost)。
+# 宝石(FR-6): 連鎖の途中で拾った物は保留にし、確定の時に倍率がかかる。連鎖が無い時に拾った物は、その場で入る(world が足す)。
 extends RefCounted
 
 var count := 0
@@ -11,11 +11,19 @@ func add(n: int) -> int:
 	return count
 
 
-## 着地。連鎖があれば確定の event を返す(無ければ空)。
+## 宝石を拾った。連鎖の途中なら保留にして真、連鎖が無ければ偽(そのまま入れる)。
+func add_gem(value: int) -> bool:
+	if count == 0:
+		return false
+	gems_pending += value
+	return true
+
+
+## 着地。連鎖があれば確定の event を返す(無ければ空)。gems は保留 × 連鎖数。
 func bank() -> Dictionary:
 	if count == 0:
 		return {}
-	var e := {"type": "combo_bank", "count": count, "gems": gems_pending}
+	var e := {"type": "combo_bank", "count": count, "gems": gems_pending * count}
 	count = 0
 	gems_pending = 0
 	return e
@@ -25,7 +33,7 @@ func bank() -> Dictionary:
 func lose() -> Dictionary:
 	if count == 0:
 		return {}
-	var e := {"type": "combo_lost", "count": count}
+	var e := {"type": "combo_lost", "count": count, "gems": gems_pending}
 	count = 0
 	gems_pending = 0
 	return e

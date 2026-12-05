@@ -123,6 +123,21 @@ func test_dive_from_down_edge_with_stomp_held() -> bool:
 	return true
 
 
+func test_dive_ignores_left_right() -> bool:
+	# Phase 2 の決定(2026-12-05): 急降下中の左右は効かない(今のまま)
+	var w := world_with()
+	w.robot.pos = Vector2(280, 120)
+	w.robot.dives = 1
+	w.step(inp("D"))
+	w.step(inp("DS"))
+	var x := w.robot.pos.x
+	for i in 10:
+		w.step(inp("RDS"))
+	ok(w.robot.diving, "急降下中")
+	eq(w.robot.pos.x, x, "急降下中は右を押しても横へ動かない")
+	return true
+
+
 func test_anim_names() -> bool:
 	var w := world_with()
 	w.step(IDLE)

@@ -15,6 +15,7 @@ var dives := 0
 var diving := false
 var on_ground := false
 var fall_vy := 0.0  # この tick の縦の動きに使った速さ(着地で 0 になる前の値。踏む判定が見る)
+var bounced_off: Array = []  # 踏んで跳ねたが倒れていない敵の id(離れるまで痛くない。stomp.gd が使う)
 var stomp_anim := 0
 var hurt_anim := 0
 
@@ -52,9 +53,11 @@ func step(input: Dictionary, edges: Dictionary, tiles: Tiles) -> Array:
 		elif not on_ground:
 			vel.y = minf(vel.y + B.G * B.DT, B.MAX_FALL)
 	fall_vy = vel.y
-	var m := tiles.move(pos, vel, B.ROBOT_W, B.ROBOT_H, B.DT)
+	var m := tiles.move(pos, vel, B.ROBOT_W, B.ROBOT_H, B.DT, diving)
 	pos = m["pos"]
 	vel = m["vel"]
+	if not m["broken"].is_empty():  # 急降下で壊せる床を割った(D-3)
+		out.append({"type": "break_floor", "cells": m["broken"]})
 	var was_ground := on_ground
 	on_ground = vel.y >= 0.0 and tiles.on_ground(pos, B.ROBOT_W)
 	if on_ground:

@@ -1,0 +1,8 @@
+{
+ "version": 1,
+ "note": "turret の弾の中を降りる。右の壁の turret を急降下で倒し、足場の blob に横から当たってから踏む",
+ "seed": 42,
+ "chunks": ["a1_turret"],
+ "inputs": [[118, ""], [90, "R"], [6, ""], [1, "DS"], [30, ""], [20, "L"], [1, "LJ"], [10, "L"], [120, ""], [50, "L"], [300, ""]],
+ "expect": {"shot": 3, "dive_kill": 1, "hurt": 1, "stomp": 2, "area_clear": 1}
+}

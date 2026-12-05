@@ -1,4 +1,4 @@
-"""仮の効果音 8 つを合成して assets/sfx/<名前>.wav に書く。標準ライブラリだけ・乱数は種を固定(何度回しても同じバイト列)。
+"""仮の効果音 12 個を合成して assets/sfx/<名前>.wav に書く。標準ライブラリだけ・乱数は種を固定(何度回しても同じバイト列)。
 16bit PCM・モノラル・44100 Hz。Phase 5 で作り込む(仕様書 §12)。
 写し元: knock-chain の tools/gen_sfx.py(コミット 39fae28。その元は parry-duel の tools/gen_sfx.py、コミット df8197f)。合成の部品(tone・hiss・thump・reverb など)を写し、音はこのゲームの物にした。
     python tools/gen_sfx.py
@@ -200,10 +200,43 @@ def lost():
     return lowpass(out, 3500)
 
 
+def gem():
+    # 宝石を拾う「チリン」: 高い 2 音
+    out = silence(0.22)
+    tone(out, 0, 0.12, 1568.0, gain=0.7, decay=18, attack=0.002)
+    tone(out, 0.05, 0.17, 2093.0, gain=0.6, decay=16, attack=0.002)
+    return lowpass(out, 8000)
+
+
+def break_():
+    # 壊せる床が割れる「バキッ」: 短い割れのノイズ + 低い胴
+    out = silence(0.24)
+    mix(out, burst(61, 0.12, 1800, 500, 0.8, 30), gain=0.9)
+    mix(out, thump(0.12, 160, 70, 30, 2.0), gain=0.6)
+    return lowpass(out, 5500)
+
+
+def boing():
+    # jelly で跳ねる「ボヨン」: 揺れながら上がる音
+    out = silence(0.3)
+    tone(out, 0, 0.3, 180, 420, gain=0.8, decay=7, bend=0.4)
+    tone(out, 0, 0.3, 186, 432, gain=0.4, decay=7, bend=0.4)
+    return lowpass(out, 3000)
+
+
+def shot():
+    # turret が撃つ「パシュ」: 短い破裂
+    out = silence(0.12)
+    mix(out, burst(71, 0.08, 2600, 900, 1.0, 45), gain=0.8)
+    tone(out, 0, 0.06, 700, 400, gain=0.4, decay=30)
+    return lowpass(out, 6000)
+
+
 # (名前, 作り方, 最大振幅 dBFS)
 SOUNDS = [
     ("jump", jump, -12), ("land", land, -16), ("stomp", stomp, -5), ("dive", dive, -8),
     ("smash", smash, -3), ("hurt", hurt, -6), ("bank", bank, -4), ("lost", lost, -9),
+    ("gem", gem, -10), ("break", break_, -6), ("boing", boing, -8), ("shot", shot, -12),
 ]
 
 

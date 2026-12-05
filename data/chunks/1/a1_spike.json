@@ -22,6 +22,7 @@
   "####......####"
  ],
  "enemies": [
+  {"kind": "bat", "cell": [2, 2]},
   {"kind": "urchin", "cell": [6, 5]},
   {"kind": "urchin", "cell": [7, 5]},
   {"kind": "blob", "cell": [3, 10]},

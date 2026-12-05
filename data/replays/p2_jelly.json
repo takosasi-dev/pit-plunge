@@ -1,0 +1,8 @@
+{
+ "version": 1,
+ "note": "jelly で高く跳ね、とげの床を越えて右の隙間へ。下の blob を踏む",
+ "seed": 42,
+ "chunks": ["a1_jelly"],
+ "inputs": [[66, ""], [60, "R"], [180, ""], [20, "L"], [200, ""]],
+ "expect": {"bounce": 1, "stomp": 1, "area_clear": 1}
+}

@@ -1,6 +1,6 @@
 {
  "version": 1,
  "areas": [
-  {"area": 1, "count": 3, "open": [4, 9], "pool": []}
+  {"area": 1, "count": 9, "open": [4, 9], "pool": ["a1_bats", "a1_shells", "a1_jelly", "a1_turret", "a1_break", "a1_spikes"]}
  ]
 }

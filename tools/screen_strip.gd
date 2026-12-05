@@ -50,7 +50,7 @@ func _initialize() -> void:
 				img.set_pixel(x, y, c)
 		layers.append(img)
 	var rec := Replay.load_replay("area1")
-	var world := World.new(int(rec["seed"]))
+	var world := Replay.world_of(rec)
 	var grid := Image.create(3 * w + 2 * GAP, 2 * h + GAP, false, Image.FORMAT_RGBA8)
 	grid.fill(Color(0.6, 0.6, 0.65))
 	var n := 0

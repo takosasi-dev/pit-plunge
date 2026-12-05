@@ -185,6 +185,9 @@ func test_ac7_hurt_mid_combo_loses_without_bank() -> bool:
 		var x: float = w.enemies[i].pos.x
 		all.append_array(drop(w, x, 600, 300))
 	eq(w.combo.count, 5, "連鎖 5")
+	ok(w.combo.add_gem(3), "連鎖の途中で拾った宝石は保留になる")
+	var total := w.gems_total
+	w.gems.clear()  # 落ちる先に残った宝石を拾わせない(合計が増えないことだけを見る)
 	all.append_array(drop(w, 460, 360, 300))
 	var lost := all.filter(func(e: Dictionary) -> bool: return e["type"] == "combo_lost")
 	eq(lost.size(), 1, "combo_lost が 1 回")
@@ -194,6 +197,7 @@ func test_ac7_hurt_mid_combo_loses_without_bank() -> bool:
 		w.step(IDLE)
 		all.append_array(w.events())
 	eq(all.filter(func(e: Dictionary) -> bool: return e["type"] == "combo_bank").size(), 0, "宝石の確定が無い(AC-7)")
+	eq(w.gems_total, total, "保留の宝石は合計に入らない(AC-7)")
 	eq(w.combo.count, 0, "連鎖は終わった")
 	return true
 
@@ -210,21 +214,25 @@ func test_bank_on_landing() -> bool:
 	eq(bank.size(), 1, "着地で確定(D-2)")
 	if bank.size() == 1:
 		eq(int(bank[0]["count"]), 2, "確定した連鎖")
-		eq(int(bank[0]["gems"]), 0, "宝石は Phase 2(0)")
+		var picked := all.filter(func(e: Dictionary) -> bool: return e["type"] == "gem" and e["pending"])
+		ok(picked.size() >= 1, "跳ね返りで落ちてくる途中に、倒した blob の宝石を拾った")
+		eq(int(bank[0]["gems"]), picked.size() * 2, "確定の宝石 = 保留 × 連鎖 2(FR-6)")
+		eq(w.gems_total, int(bank[0]["gems"]), "確定した宝石が合計に入る")
 	return true
 
 
 func test_ac8_dives_stay_0_to_3_fuzz() -> bool:
-	# 床に blob ととげの敵を交互に、宙にとげの敵。でたらめな入力で 1 万 tick。全部倒れたら起こし、体力が減ったら戻す
+	# 床に blob・shell・とげの敵、宙にとげの敵・bat・jelly、壁に turret。でたらめな入力で 1 万 tick。400 tick ごとに敵を起こし、体力が減ったら戻す
 	var enemies: Array = []
 	for c in range(1, 13):
-		enemies.append(["blob" if c % 3 != 0 else "urchin", c, 16])
+		enemies.append(["urchin" if c % 3 == 0 else ("shell" if c % 4 == 1 else "blob"), c, 16])
 	for c in [3, 7, 10]:
 		enemies.append(["urchin", c, 9])
+	enemies.append_array([["bat", 5, 12], ["jelly", 9, 12], ["turret", 1, 14], ["turret", 12, 11]])
 	var w := T.world_with(enemies)
 	var rng := Rng.new(2024)
 	var keys := ["", "L", "R", "J", "S", "D", "DS", "LJ", "RJ", "LS", "RS", "LDS", "RDS"]
-	var seen := {"stomp": 0, "dive_start": 0, "dive_kill": 0, "hurt": 0}
+	var seen := {"stomp": 0, "dive_start": 0, "dive_kill": 0, "hurt": 0, "shot": 0}
 	var bad := 0
 	for i in 10000:
 		w.step(T.inp(keys[rng.range_int(keys.size())]))
@@ -238,6 +246,7 @@ func test_ac8_dives_stay_0_to_3_fuzz() -> bool:
 		if i % 400 == 0:
 			for e in w.enemies:
 				e.alive = true
+				e.flipped = false
 	eq(bad, 0, "急降下の数が 0〜3 を外れた tick の数(AC-8・INV-5)")
 	for k: String in seen:
 		ok(seen[k] > 0, "でたらめの中で %s が起きた(%d 回)" % [k, seen[k]])

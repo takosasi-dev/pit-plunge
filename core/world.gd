@@ -1,6 +1,6 @@
-# 1 回の潜りの全状態と step()(§9.2): 穴のマス目・ロボ・敵・連鎖・ヒットストップ。core は ui を知らない(RefCounted だけ)。
+# 1 回の潜りの全状態と step()(§9.2): 穴のマス目・ロボ・敵・弾・宝石・連鎖・ヒットストップ。core は ui を知らない(RefCounted だけ)。
 # 踏む・被弾の判定は stomp.gd、動きは robot.gd・enemy_kinds.gd。同じ種・同じ入力の列なら snapshot は毎回同じ(INV-1)。
-# Phase 1 は区域 1 の固定の 3 区画だけ。抜けたら area_clear で止まる(休み部屋は Phase 3)。体力 0 で止まり、ui が restart_area() を呼ぶ(D-7)。
+# 区域の区画を種で並べ(shaft.gd)、最後の区画を抜けたら area_clear で止まる(休み部屋は Phase 3)。体力 0 で止まり、ui が restart_area() を呼ぶ(D-7)。
 extends RefCounted
 
 const B := preload("res://core/balance.gd")
@@ -18,7 +18,7 @@ const BUTTONS := ["jump", "stomp", "down"]
 var seed_value := 0
 var mode := "normal"  # いつもの潜り。今日の潜り(daily)は Phase 3
 var area := 1
-var rng: Rng  # Phase 1 では使わない(候補の区画を種で選ぶのは Phase 2)。種は INV-1 の口として持つ
+var rng: Rng  # 区画を候補から選ぶのに使う(組み立ての時だけ。敵の動きには使わない)
 var errors: Array = []
 var names: Array = []  # 並べた区画の名前(上から)
 var tick := 0
@@ -26,9 +26,13 @@ var hitstop_left := 0
 var tiles: Tiles
 var robot: Robot
 var enemies: Array = []  # Kinds.Enemy、id の小さい順
+var shots: Array = []  # Kinds.Shot(turret の弾)
+var gems: Array = []  # 宙に止まった宝石 {id, pos: Vector2, value, ready: 拾えるようになる tick}
 var combo := Combo.new()
-var gems_total := 0  # 宝石は Phase 2
+var gems_total := 0
 var max_combo := 0
+var kills := 0  # 倒した数(Phase 3 の結果の画面が使う)
+var _gem_id := 0
 var _layout: Dictionary = {}
 var _state := "playing"
 var _events: Array = []
@@ -36,7 +40,7 @@ var _prev := {"jump": false, "stomp": false, "down": false}
 var _latched := {}  # ヒットストップの間に押した瞬間(明けた tick に効かせる)
 
 
-## order を渡すと、その区画をこの順に積む(テスト)。省くと区域 1 を data から組む。
+## order を渡すと、その区画をこの順に積む(テスト・smoke の記録)。省くと区域 1 を data から種で組む。
 func _init(seed_in: int, mode_in: String = "normal", order: Array = []) -> void:
 	seed_value = seed_in
 	mode = mode_in
@@ -55,7 +59,8 @@ func _init(seed_in: int, mode_in: String = "normal", order: Array = []) -> void:
 	restart_area()
 
 
-## 区域の頭からやり直す(D-7: 体力は全快。やり直しの長押しもここ)。
+## 区域の頭からやり直す(D-7: 体力は全快。割れた床・敵・宝石も元に戻る。やり直しの長押しもここ)。
+## 宝石の合計と最大連鎖は潜り全体の物なので戻さない。
 func restart_area() -> void:
 	tiles = Tiles.new(_layout["rows"])
 	robot = Robot.new(_layout["start"])
@@ -68,7 +73,10 @@ func restart_area() -> void:
 		e.pos = d["pos"]
 		e.gentle = d["gentle"]
 		e.chunk = d["chunk"]
+		Kinds.setup(e, tiles)
 		enemies.append(e)
+	shots = []
+	gems = []
 	combo = Combo.new()
 	hitstop_left = 0
 	_latched.clear()
@@ -105,12 +113,22 @@ func step(input: Dictionary) -> void:
 
 	for e: Dictionary in robot.step(input, edges, tiles):
 		_events.append(e)
-		if e["type"] == "land":
+		if e["type"] == "land" and not Stomp.spiked(robot, tiles):  # とげの床への着地は確定しない(被弾で失う)
 			_bank()
 	for en: Kinds.Enemy in enemies:
-		Kinds.step(en, tiles)
-	var res := Stomp.resolve(robot, enemies, combo, bool(input["stomp"]))
-	_events.append_array(res["events"])
+		var s := Kinds.step(en, tiles, robot.pos.y)
+		if s != null:
+			shots.append(s)
+			_events.append({"type": "shot", "enemy": en.id})
+	for s: Kinds.Shot in shots:
+		Kinds.step_shot(s, tiles)
+	var res := Stomp.resolve(robot, enemies, combo, bool(input["stomp"]), shots, tiles)
+	shots = shots.filter(func(s: Kinds.Shot) -> bool: return s.alive)
+	for e: Dictionary in res["events"]:
+		_events.append(e)
+		if e["type"] == "dive_kill" or (e["type"] == "stomp" and not e.get("flip", false)):
+			_drop_gem(e["enemy"])
+	_pick_gems()
 	hitstop_left = maxi(hitstop_left, res["hitstop"])
 	max_combo = maxi(max_combo, combo.count)
 	if robot.hp <= 0:
@@ -119,6 +137,31 @@ func step(input: Dictionary) -> void:
 		_bank()  # 区域の終わりは着地と同じに数える(Phase 3 で休み部屋の床になる)
 		_state = "cleared"
 		_events.append({"type": "area_clear", "area": area})
+
+
+## 倒した敵の真ん中に宝石を置く(FR-6)。
+func _drop_gem(enemy: Dictionary) -> void:
+	kills += 1
+	var s: Array = B.ENEMY_SIZE[enemy["kind"]]
+	gems.append({"id": _gem_id, "pos": Vector2(enemy["pos"][0], enemy["pos"][1] - float(s[1]) / 2),
+		"value": int(B.GEM_VALUE[enemy["kind"]]), "ready": tick + B.GEM_PICK_DELAY})
+	_gem_id += 1
+
+
+## ロボが触れた宝石を拾う。連鎖の途中なら保留(確定の時に倍率)、でなければその場で入る。
+func _pick_gems() -> void:
+	var rb := robot.box()
+	var half := B.GEM_SIZE / 2
+	var keep: Array = []
+	for g: Dictionary in gems:
+		if tick >= int(g["ready"]) and rb.intersects(Rect2(g["pos"] - Vector2(half, half), Vector2(B.GEM_SIZE, B.GEM_SIZE))):
+			var pending := combo.add_gem(int(g["value"]))
+			if not pending:
+				gems_total += int(g["value"])
+			_events.append({"type": "gem", "value": g["value"], "pending": pending})
+		else:
+			keep.append(g)
+	gems = keep
 
 
 func _bank() -> void:
@@ -132,13 +175,24 @@ static func _xy(v: Vector2) -> Array:
 	return [v.x, v.y]
 
 
-## 描くための状態(§9.3)。位置と速さは [x, y] の数。
+## 描くための状態(§9.3)。位置と速さは [x, y] の数。§9.3 に足した欄: robot.facing・on_ground、enemies_near の dir・gentle・flipped・warn、
+## shots_near・gems_near・max_combo・kills・state。tiles_changed は区域の頭から割れたマスの全部。
 func snapshot() -> Dictionary:
 	var near: Array = []
+	var shots_near: Array = []
+	var gems_near: Array = []
 	if robot != null:
+		var near_y := func(y: float) -> bool: return absf(y - robot.pos.y) < B.NEAR_PX
 		for e: Kinds.Enemy in enemies:
-			if e.alive and absf(e.pos.y - robot.pos.y) < B.NEAR_PX:
-				near.append({"id": e.id, "kind": e.kind, "pos": _xy(e.pos), "dir": e.dir, "gentle": e.gentle})
+			if e.alive and near_y.call(e.pos.y):
+				near.append({"id": e.id, "kind": e.kind, "pos": _xy(e.pos), "dir": e.dir, "gentle": e.gentle,
+					"flipped": e.flipped, "warn": e.warn()})
+		for s: Kinds.Shot in shots:
+			if near_y.call(s.pos.y):
+				shots_near.append({"pos": _xy(s.pos), "dir": s.dir})
+		for g: Dictionary in gems:
+			if near_y.call(g["pos"].y):
+				gems_near.append({"id": g["id"], "pos": _xy(g["pos"]), "value": g["value"], "ready": tick >= int(g["ready"])})
 	var r := {}
 	if robot != null:
 		r = {"pos": _xy(robot.pos), "vel": _xy(robot.vel), "anim": robot.anim(), "hp": robot.hp, "invuln": robot.invuln,
@@ -150,8 +204,11 @@ func snapshot() -> Dictionary:
 		"combo": {"count": combo.count, "gems_pending": combo.gems_pending},
 		"gems_total": gems_total,
 		"max_combo": max_combo,
+		"kills": kills,
 		"enemies_near": near,
-		"tiles_changed": [],  # 壊せる床は Phase 2
+		"shots_near": shots_near,
+		"gems_near": gems_near,
+		"tiles_changed": tiles.changed.duplicate() if tiles != null else [],
 		"depth_px": robot.pos.y if robot != null else 0.0,
 		"area": area,
 		"hitstop_left": hitstop_left,

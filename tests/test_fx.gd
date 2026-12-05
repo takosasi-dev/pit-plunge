@@ -14,7 +14,7 @@ const Sfx := preload("res://audio/sfx.gd")
 ## 記録を流し、1 tick を 1 フレーム(約 8 ms)として fx に渡す。毎フレームのずれと光る物の数を返す。
 static func feed(fx: Fx) -> Dictionary:
 	var rec := Replay.load_replay("area1")
-	var w := World.new(int(rec["seed"]))
+	var w := Replay.world_of(rec)
 	var offsets: Array = []
 	var lit := 0
 	for inp: Dictionary in Replay.expand(rec["inputs"]):
@@ -83,6 +83,10 @@ func test_downs_fade_out() -> bool:
 	eq(fx.down_t(3, 500 + B.DOWN_FADE_MS), 1.0, "消えた")
 	eq(fx.down_t(4, 500), -1.0, "倒れていない敵")
 	eq(fx.downs[3]["how"], "stomp", "踏まれた")
+	fx.on_event({"type": "stomp", "enemy": {"id": 5, "kind": "shell", "pos": [10.0, 20.0]}, "combo": 2, "flip": true}, 500)
+	fx.on_event({"type": "bounce", "enemy": {"id": 6, "kind": "jelly", "pos": [10.0, 20.0]}}, 500)
+	ok(not fx.downs.has(5) and not fx.downs.has(6), "ひっくり返った shell と跳ねた jelly は消さない")
+	ok(5 in fx.flash_ids(500) and 6 in fx.flash_ids(500), "光らせはする")
 	return true
 
 

@@ -1,6 +1,6 @@
-# Phase 1 の画面: 区域 1 の最初の 3 区画を落ちて遊ぶ。経った時間ぶん world.step() を回し(1 フレームの上限は balance)、snapshot を描き、
-# events を演出と音に渡す。当たり・連鎖・体力は core だけが決める(INV-2)。起動引数 --shake=0|half|full・--no-flash。
-# --smoke: 記録(data/replays/area1.json)のとおり自動で遊び、踏む・3 連鎖の確定・急降下で倒す・抜けるが出たら SMOKE_OK と終了コード 0。
+# Phase 2 の画面: 区域 1(固定の 3 区画 + 候補から種で選んだ区画)を落ちて遊ぶ。経った時間ぶん world.step() を回し(1 フレームの上限は balance)、
+# snapshot を描き、events を演出と音に渡す。当たり・連鎖・体力は core だけが決める(INV-2)。起動引数 --shake=0|half|full・--no-flash。
+# --smoke: 記録(core/replay.gd の SMOKE)を順に自動で遊び、どれも記録の expect のとおりで、描けていたら SMOKE_OK と終了コード 0。
 extends Node2D
 
 const B := preload("res://core/balance.gd")
@@ -14,6 +14,7 @@ const Fx := preload("res://ui/fx.gd")
 const Camera := preload("res://ui/camera.gd")
 const DeepView := preload("res://ui/deep_view.gd")
 const Sfx := preload("res://audio/sfx.gd")
+const Shapes := preload("res://ui/shapes.gd")
 
 # キーボードとゲームパッドの初期の割り当て(§9.1)。[キー, ボタン, 軸, 軸の向き]。一時停止(Esc・Start)は Phase 3
 const BINDINGS := {
@@ -45,8 +46,10 @@ var _wait_until := -1
 var smoke := false
 var _smoke_inputs: Array = []
 var _smoke_pos := 0
-var _smoke_seen := {"stomp": 0, "dive_start": 0, "dive_kill": 0, "hurt": 0, "area_clear": 0}
-var _smoke_best_bank := 0
+var _smoke_run := -1  # Replay.SMOKE の何番目を流しているか
+var _smoke_rec: Dictionary = {}
+var _smoke_counts := {}
+var _smoke_failed: Array = []
 var _draws := 0  # 穴と帯を描いた回数(--smoke で描く所まで通ったかを見る)
 
 
@@ -98,12 +101,12 @@ func _ready() -> void:
 					marks[anim] = i
 	for kind: String in ENEMY_ANIM:
 		enemy_sheets[kind] = Sprites.load_sheet(kind)
-	var rec := Replay.load_replay("area1") if smoke else {}
-	# いつもの潜りは毎回違う種(FR-13)。Phase 1 では種を使う物が無い(区画を種で選ぶのは Phase 2)
-	world = World.new(int(rec.get("seed", Time.get_unix_time_from_system())))
 	if smoke:
-		_smoke_inputs = Replay.expand(rec.get("inputs", []))
 		get_tree().create_timer(B.SMOKE_TIMEOUT_SECONDS).timeout.connect(_smoke_end.bind(false))
+		_smoke_next()
+		return
+	# いつもの潜りは毎回違う種(FR-13。今日の潜りは Phase 3)
+	world = World.new(int(Time.get_unix_time_from_system()))
 	_restart()
 
 
@@ -149,12 +152,21 @@ func _process(delta: float) -> void:
 				_on_event(e, now)
 			if world.state() != "playing":
 				_wait_until = now + (B.CLEAR_WAIT_MS if world.state() == "cleared" else B.DOWN_WAIT_MS)
+				if smoke:  # smoke は待たずに次へ(体力 0 は区域の頭へ戻すところまで通す)
+					_wait_until = now
 				break
 		snap = world.snapshot()
 		fx.on_combo_count(int(snap["combo"]["count"]), now)
+	if smoke and world.state() == "playing" and _smoke_pos > _smoke_inputs.size():
+		_smoke_finish_run()  # 記録の入力が尽きても止まらなかった
+		return
 	if _wait_until >= 0 and now >= _wait_until:
-		if smoke and world.state() == "cleared":
-			_smoke_end(true)
+		if smoke:
+			var end_state := world.state()
+			_restart()
+			if world.state() == "playing" and end_state == "down":
+				_smoke_counts["restart"] = int(_smoke_counts.get("restart", 0)) + 1
+			_smoke_finish_run(end_state)
 			return
 		_restart()
 	# やり直し: 長押しで区域の頭へ(§9.1・§10)
@@ -177,8 +189,8 @@ func _process(delta: float) -> void:
 
 func _on_event(e: Dictionary, now: int) -> void:
 	fx.on_event(e, now)
-	if _smoke_seen.has(e["type"]):
-		_smoke_seen[e["type"]] += 1
+	if smoke:
+		Replay.count(_smoke_counts, e)
 	match e["type"]:
 		"jump":
 			sfx.play("jump")
@@ -193,11 +205,18 @@ func _on_event(e: Dictionary, now: int) -> void:
 		"hurt":
 			sfx.play("hurt")
 		"combo_bank":
-			_smoke_best_bank = maxi(_smoke_best_bank, int(e["count"]))
 			if int(e["count"]) >= B.BANK_BIG_MIN:
 				sfx.play("bank")
 		"combo_lost":
 			sfx.play("lost")
+		"gem":
+			sfx.play("gem")
+		"break_floor":
+			sfx.play("break")
+		"bounce":
+			sfx.play("boing")
+		"shot":
+			sfx.play("shot")
 
 
 ## core の動きの名前 → シートの [動き, コマ, 止めるか]。シートに無い動き(待機・落ちる・急降下・被弾)は近いコマで止める。
@@ -239,14 +258,20 @@ func _draw_view() -> void:
 	var r0 := maxi(floori(cam_y / t) - 1, 0)
 	for r in range(r0, mini(r0 + int(B.VIEW_H / t) + 3, world.tiles.rows.size())):
 		for c in B.CHUNK_COLS:
-			if not world.tiles.solid(c, r):
-				continue
-			view.draw_rect(Rect2(c * t, r * t, t, t), Kit.C_WALL)
-			if not world.tiles.solid(c, r - 1):
-				view.draw_rect(Rect2(c * t, r * t, t, 4), Kit.C_WALL_TOP)
+			var ch := world.tiles.cell(c, r)
+			if ch == "#":
+				view.draw_rect(Rect2(c * t, r * t, t, t), Kit.C_WALL)
+				if world.tiles.cell(c, r - 1) != "#":
+					view.draw_rect(Rect2(c * t, r * t, t, 4), Kit.C_WALL_TOP)
+			elif ch != ".":
+				Shapes.tile(view, ch, c * t, r * t, t)
+	for g: Dictionary in snap["gems_near"]:
+		Shapes.gem(view, Vector2(g["pos"][0], g["pos"][1]), g["ready"], now)
 	var lit := fx.flash_ids(now)
 	for e: Dictionary in snap["enemies_near"]:
-		_draw_enemy(e["kind"], Vector2(e["pos"][0], e["pos"][1]), int(e["dir"]), 1.0, 1.0, int(e["id"]) in lit)
+		_draw_enemy(e["kind"], Vector2(e["pos"][0], e["pos"][1]), int(e["dir"]), 1.0, 1.0, int(e["id"]) in lit, e["flipped"], e["warn"])
+	for s: Dictionary in snap["shots_near"]:
+		Shapes.shot(view, Vector2(s["pos"][0], s["pos"][1]))
 	for id: int in fx.downs:  # 倒れた敵: 踏まれた物はつぶれて、急降下で倒した物は広がって消える
 		var d: Dictionary = fx.downs[id]
 		var k := fx.down_t(id, now)
@@ -256,11 +281,13 @@ func _draw_view() -> void:
 		_draw_enemy(d["kind"], Vector2(d["pos"][0], d["pos"][1]), -1, sy, 1.0 - k, id in lit)
 
 
-## 敵の絵(Blender のシート assets/sprites/<種類>.png)。pos は足元(箱の下の真ん中)。sy は縦の縮み(足元を中心)、a は不透明度。
-## 当たりは balance.gd の箱で、絵からは作らない(共通 §3)。左向きは左右を返す。
-func _draw_enemy(kind: String, pos: Vector2, dir: int, sy: float, a: float, lit: bool) -> void:
+## 敵の絵(Blender のシート assets/sprites/<種類>.png。シートの無い種類は ui/shapes.gd の形だけ)。pos は足元(箱の下の真ん中)。
+## sy は縦の縮み(足元を中心)、a は不透明度。当たりは balance.gd の箱で、絵からは作らない(共通 §3)。左向きは左右を返す。
+func _draw_enemy(kind: String, pos: Vector2, dir: int, sy: float, a: float, lit: bool, flipped := false, warn := false) -> void:
 	var sh: Dictionary = enemy_sheets.get(kind, {})
-	if not sh.is_empty():
+	if sh.is_empty():
+		Shapes.enemy(view, kind, pos, dir, flipped, warn, Time.get_ticks_msec(), sy, a)
+	else:
 		var anim: String = ENEMY_ANIM[kind]
 		var f: SpriteFrames = sh["frames"]
 		var i := int(Time.get_ticks_msec() * f.get_animation_speed(anim) / 1000.0) % f.get_frame_count(anim)
@@ -313,6 +340,12 @@ func _draw_hud() -> void:
 		hud.draw_string_outline(font, Vector2(right + 48, 230), str(count), HORIZONTAL_ALIGNMENT_LEFT, -1, size, 8, Kit.C_LINE)
 		hud.draw_string(font, Vector2(right + 48, 230), str(count), HORIZONTAL_ALIGNMENT_LEFT, -1, size, Kit.C_TEXT)
 	hud.draw_string(font, Vector2(right + 48, 280), S.HUD_MAX_COMBO % int(snap["max_combo"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Kit.C_DIM)
+	# 宝石(FR-6): 合計と、連鎖の途中で拾った保留 × 連鎖数(確定の時に入る)
+	hud.draw_string(font, Vector2(right + 48, 540), S.HUD_GEMS, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Kit.C_DIM)
+	hud.draw_string(font, Vector2(right + 48, 580), str(int(snap["gems_total"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Kit.C_GEM)
+	var pending := int(snap["combo"]["gems_pending"])
+	if pending > 0 and count > 0:
+		hud.draw_string(font, Vector2(right + 48, 616), S.HUD_GEMS_PENDING % [pending, count], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Kit.C_TEXT)
 	var t := fx.popup_t(now)
 	if t >= 0.0:
 		var fade := 1.0 if t < 0.7 else 1.0 - (t - 0.7) / 0.3
@@ -327,13 +360,38 @@ func _draw_hud() -> void:
 		hud.draw_string(font, Vector2(B.SHAFT_X, 340), msg, HORIZONTAL_ALIGNMENT_CENTER, B.SHAFT_W, 20, Kit.C_TEXT)
 
 
+## 次の記録を流し始める。全部終わったら _smoke_end。
+func _smoke_next() -> void:
+	_smoke_run += 1
+	if _smoke_run >= Replay.SMOKE.size():
+		_smoke_end(true)
+		return
+	_smoke_rec = Replay.load_replay(Replay.SMOKE[_smoke_run])
+	_smoke_counts = {}
+	_smoke_inputs = Replay.expand(_smoke_rec.get("inputs", []))
+	_smoke_pos = 0
+	world = Replay.world_of(_smoke_rec)
+	_restart()
+
+
+## 1 本の記録が終わった(end_state は止まった時の状態)。記録の expect と比べて印字し、次へ。
+func _smoke_finish_run(end_state: String = "playing") -> void:
+	var run_name: String = Replay.SMOKE[_smoke_run]
+	var miss := Replay.unmet(_smoke_rec, _smoke_counts, end_state)
+	if end_state == "down" and int(_smoke_counts.get("restart", 0)) < 1:
+		miss.append("体力 0 から区域の頭へ戻らなかった")
+	var keys := _smoke_counts.keys()
+	keys.sort()
+	print("SMOKE run=%s end=%s %s%s" % [run_name, end_state, " ".join(keys.map(func(k: String) -> String: return "%s=%d" % [k, _smoke_counts[k]])),
+		"" if miss.is_empty() else "  NG " + "; ".join(miss)])
+	_smoke_failed.append_array(miss)
+	_smoke_next()
+
+
 func _smoke_end(finished: bool) -> void:
 	var frames := actor.frames_seen if actor != null else 0
-	print("SMOKE state=%s stomp=%d dive_start=%d dive_kill=%d hurt=%d area_clear=%d best_bank=%d sfx=%d draws=%d robot_frames=%d" % [
-		world.state(), _smoke_seen["stomp"], _smoke_seen["dive_start"], _smoke_seen["dive_kill"], _smoke_seen["hurt"],
-		_smoke_seen["area_clear"], _smoke_best_bank, sfx.played, _draws, frames])
-	var ok: bool = finished and _smoke_seen["area_clear"] == 1 and _smoke_seen["stomp"] >= 5 and _smoke_best_bank >= 3 \
-		and _smoke_seen["dive_kill"] >= 2 and _draws > 0 and frames > 0
+	print("SMOKE runs=%d/%d sfx=%d draws=%d robot_frames=%d" % [_smoke_run, Replay.SMOKE.size(), sfx.played, _draws, frames])
+	var ok: bool = finished and _smoke_failed.is_empty() and _draws > 0 and frames > 0
 	if ok:
 		print("SMOKE_OK")
 	get_tree().quit(0 if ok else 1)

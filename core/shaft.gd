@@ -1,5 +1,5 @@
-# 区画を並べて 1 区域の穴を作る(§9.5・D-5)。fixed_index の区画をその順に置く。
-# Phase 1 は区域 1 の固定の 3 枚だけ(areas.json の count も 3)。候補(pool)から種で選んで足すのは Phase 2。
+# 区画を並べて 1 区域の穴を作る(§9.5・D-5)。fixed_index の区画をその番目に置き、残りを候補(pool)から種で重ならないように選ぶ。
+# 候補が足りなければ組み立てずに理由を返す(§10。ui がタイトルの代わりに出す)。同じ種なら同じ並び(INV-1)。
 # 敵の位置はマスの下の真ん中(箱の下の真ん中)。区画 1(区域 1 の fixed_index 0)の敵は gentle(D-4・§1 の表)。
 extends RefCounted
 
@@ -7,16 +7,48 @@ const B := preload("res://core/balance.gd")
 const Rng := preload("res://core/rng.gd")
 
 
-## {rows: PackedStringArray, enemies: [{kind, pos, gentle, chunk}], names: [区画の名前], errors: [理由]}。
-static func build(def: Dictionary, chunks: Array, _rng: Rng) -> Dictionary:
+static func _fail(reason: String) -> Dictionary:
+	return {"rows": PackedStringArray(), "enemies": [], "names": [], "errors": [reason] if reason != "" else []}
+
+
+## chunks は検査を通った区画。{rows: PackedStringArray, enemies: [{kind, pos, gentle, chunk}], names: [区画の名前], errors: [理由], start}。
+static func build(def: Dictionary, chunks: Array, rng: Rng) -> Dictionary:
 	if def.is_empty():  # areas.json を読めない(理由は chunk_store が errors に入れている)
-		return {"rows": PackedStringArray(), "enemies": [], "names": [], "errors": []}
-	var fixed := chunks.filter(func(c: Dictionary) -> bool: return c.get("fixed_index") != null)
-	fixed.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["fixed_index"]) < int(b["fixed_index"]))
+		return _fail("")
+	var area := int(def["area"])
 	var count := int(def["count"])
-	if fixed.size() < count:
-		return {"rows": PackedStringArray(), "enemies": [], "names": [], "errors": ["区域 %d: 固定の区画が %d 枚で count %d に足りない(候補から並べるのは Phase 2)" % [int(def["area"]), fixed.size(), count]]}
-	return assemble(fixed.slice(0, count))
+	var by_name := {}
+	for c: Dictionary in chunks:
+		by_name[c["name"]] = c
+	var order: Array = []
+	order.resize(count)
+	for c: Dictionary in chunks:
+		var fi: Variant = c.get("fixed_index")
+		if fi != null and int(fi) < count:
+			order[int(fi)] = c
+	var errors: Array = []
+	var pool: Array = []
+	for n: String in def["pool"]:
+		if not by_name.has(n):
+			errors.append("区域 %d: 候補の区画 %s が無いか、検査で落ちた" % [area, n])
+		elif by_name[n].get("fixed_index") == null and not pool.has(by_name[n]):
+			pool.append(by_name[n])
+	var empty := order.count(null)
+	if pool.size() < empty:
+		return _fail("区域 %d: 候補の区画が %d 枚で、空きの %d 枚に足りない" % [area, pool.size(), empty])
+	for i in pool.size() - 1:  # 種で並べ替えて前から使う(Fisher-Yates)
+		var j := i + rng.range_int(pool.size() - i)
+		var tmp: Variant = pool[i]
+		pool[i] = pool[j]
+		pool[j] = tmp
+	var k := 0
+	for i in count:
+		if order[i] == null:
+			order[i] = pool[k]
+			k += 1
+	var built := assemble(order)
+	built["errors"] = errors
+	return built
 
 
 ## 区画をこの順に上から積む(テストは作り物の区画をここへ渡す)。
